@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0e0e12">
+<title>IDévénements Social AI</title>
+<style>
+  :root{
+    --bg:#0e0e12; --card:#17171d; --line:#26262e; --txt:#f2f2f5; --muted:#9a9aa6;
+    --acc:#e8b04a; --acc2:#d9468a; --good:#3fbf7f; --bad:#e25c5c;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top) 0 40px}
+  .wrap{max-width:1100px;margin:0 auto;padding:16px}
+  header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+  header h1{font-size:18px;margin:0;letter-spacing:.04em}
+  header h1 span{color:var(--acc)}
+  header .sp{flex:1}
+  button,.btn{background:var(--acc);color:#111;border:0;border-radius:10px;padding:10px 16px;font-weight:600;font-size:14px;cursor:pointer;text-decoration:none;display:inline-block}
+  .btn.ghost{background:transparent;color:var(--txt);border:1px solid var(--line)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+  .card h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 12px}
+  .grid{display:grid;gap:14px}
+  .g4{grid-template-columns:repeat(4,1fr)} .g2{grid-template-columns:repeat(2,1fr)} .g3{grid-template-columns:repeat(3,1fr)}
+  @media(max-width:800px){.g4{grid-template-columns:repeat(2,1fr)}.g2,.g3{grid-template-columns:1fr}}
+  .kpi .v{font-size:26px;font-weight:700} .kpi .l{color:var(--muted);font-size:13px}
+  .profile{display:flex;gap:14px;align-items:center}
+  .profile img{width:58px;height:58px;border-radius:50%;object-fit:cover;border:2px solid var(--acc)}
+  .profile .n{font-weight:700;font-size:17px} .profile .b{color:var(--muted);font-size:13px;white-space:pre-line}
+  .bar{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}
+  .bar .lab{width:110px;flex-shrink:0;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bar .trk{flex:1;background:#22222a;border-radius:6px;height:10px;overflow:hidden}
+  .bar .fil{height:100%;background:linear-gradient(90deg,var(--acc),var(--acc2));border-radius:6px}
+  .bar .num{width:60px;text-align:right}
+  .tips li{margin:6px 0} .tips{padding-left:18px;margin:0}
+  .posts{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+  .post{background:#1d1d24;border-radius:10px;overflow:hidden;text-decoration:none;color:var(--txt);font-size:12px;border:1px solid var(--line)}
+  .post img{width:100%;aspect-ratio:4/5;object-fit:cover;display:block;background:#2a2a33}
+  .post .m{padding:8px} .post .t{color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-bottom:4px}
+  .tag{display:inline-block;font-size:11px;padding:2px 7px;border-radius:20px;background:#2a2a33;color:var(--acc);margin-right:4px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+  th:first-child,td:first-child{text-align:left;white-space:normal}
+  th{color:var(--muted);font-weight:500;cursor:pointer;user-select:none}
+  td a{color:var(--txt)}
+  .scroll{overflow-x:auto}
+  .center{text-align:center;padding:50px 10px}
+  .muted{color:var(--muted)} .err{background:#3a1d1d;border:1px solid var(--bad);color:#ffd2d2;padding:12px;border-radius:10px;margin-bottom:14px}
+  .tabs{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabs button{background:#22222a;color:var(--txt);padding:6px 12px;font-weight:500}
+  .tabs button.on{background:var(--acc);color:#111}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>IDÉVÉNEMENTS <span>SOCIAL AI</span></h1>
+    <div class="sp"></div>
+    <div id="actions"></div>
+  </header>
+  <div id="app"></div>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const fmt = (n) => n == null || isNaN(n) ? "–" : n >= 10000 ? (n / 1000).toFixed(n >= 100000 ? 0 : 1).replace(".", ",") + " k" : Math.round(n).toLocaleString("fr-FR");
+const pct = (n) => n == null || isNaN(n) ? "–" : (n * 100).toFixed(1).replace(".", ",") + " %";
+const JOURS = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
+const FORMAT = { REELS: "Reel", FEED: "Post", CAROUSEL_ALBUM: "Carrousel", IMAGE: "Photo", VIDEO: "Vidéo" };
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// ---------- Jeton : stocké sur cet appareil ----------
+function readHash() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("token")) {
+    localStorage.setItem("ig_token", h.get("token"));
+    localStorage.setItem("ig_expire", h.get("expire"));
+    localStorage.setItem("ig_refreshed", Date.now());
+  }
+  const erreur = h.get("erreur");
+  if (location.hash) history.replaceState(null, "", location.pathname);
+  return erreur;
+}
+const token = () => localStorage.getItem("ig_token");
+function logout() { ["ig_token", "ig_expire", "ig_refreshed", "ig_cache"].forEach((k) => localStorage.removeItem(k)); render(); }
+
+// ---------- Chargement des données ----------
+async function load(force) {
+  const cached = JSON.parse(localStorage.getItem("ig_cache") || "null");
+  if (cached && !force && Date.now() - cached.fetchedAt < 30 * 60 * 1000) return cached;
+  const old = Date.now() - Number(localStorage.getItem("ig_refreshed") || 0) > 7 * 86400000;
+  const r = await fetch("/api/data" + (old ? "?rafraichir=1" : ""), { headers: { "x-ig-token": token() } });
+  const j = await r.json();
+  if (r.status === 401) { logout(); throw new Error("Connexion Instagram expirée, reconnecte-toi. (" + (j.erreur || "") + ")"); }
+  if (j.erreur) throw new Error(j.erreur);
+  if (j.newToken) {
+    localStorage.setItem("ig_token", j.newToken.token);
+    localStorage.setItem("ig_expire", j.newToken.expire);
+    localStorage.setItem("ig_refreshed", Date.now());
+  }
+  try { localStorage.setItem("ig_cache", JSON.stringify(j)); } catch (e) {}
+  return j;
+}
+
+// ---------- Analyse ----------
+function analyse(d) {
+  const posts = d.media.map((m) => {
+    const i = m.insights || {};
+    const likes = m.like_count || 0, comments = m.comments_count || 0;
+    const saved = i.saved || 0, shares = i.shares || 0;
+    const inter = i.total_interactions || likes + comments + saved + shares;
+    const reach = i.reach || 0;
+    const date = new Date(m.timestamp);
+    const format = m.media_product_type === "REELS" ? "Reel" : m.media_type === "CAROUSEL_ALBUM" ? "Carrousel" : m.media_type === "VIDEO" ? "Vidéo" : "Photo";
+    return { ...m, likes, comments, saved, shares, inter, reach, views: i.views || 0, date, format,
+      eng: reach ? inter / reach : 0, day: date.getDay(), hour: date.getHours(),
+      img: m.thumbnail_url || m.media_url, len: (m.caption || "").length,
+      tags: ((m.caption || "").match(/#[\p{L}\d_]+/gu) || []).map((t) => t.toLowerCase()) };
+  });
+
+  const avg = (arr, k) => arr.length ? arr.reduce((s, x) => s + x[k], 0) / arr.length : 0;
+  const group = (key) => {
+    const g = {};
+    posts.forEach((p) => (g[p[key]] ||= []).push(p));
+    return Object.entries(g).map(([k, arr]) => ({ k, n: arr.length, reach: avg(arr, "reach"), eng: avg(arr, "eng"), inter: avg(arr, "inter") }));
+  };
+
+  const formats = group("format").sort((a, b) => b.reach - a.reach);
+  const days = group("day").sort((a, b) => b.reach - a.reach);
+  const hours = group("hour").sort((a, b) => b.reach - a.reach);
+
+  // Hashtags qui reviennent au moins 2 fois, classés par portée moyenne
+  const tagMap = {};
+  posts.forEach((p) => p.tags.forEach((t) => (tagMap[t] ||= []).push(p)));
+  const tags = Object.entries(tagMap).filter(([, a]) => a.length >= 2)
+    .map(([t, a]) => ({ k: t, n: a.length, reach: avg(a, "reach") })).sort((a, b) => b.reach - a.reach).slice(0, 8);
+
+  const top = [...posts].sort((a, b) => b.reach - a.reach);
+  const avgReach = avg(posts, "reach"), avgEng = avg(posts, "eng");
+
+  // Enseignements en clair
+  const tips = [];
+  if (formats.length > 1) {
+    const [a, b] = formats;
+    if (b.reach > 0) tips.push(`Les <b>${a.k}s</b> touchent en moyenne <b>${(a.reach / b.reach).toFixed(1).replace(".", ",")}×</b> plus de monde que les ${b.k.toLowerCase()}s (${fmt(a.reach)} contre ${fmt(b.reach)} personnes).`);
+  }
+  const goodDays = days.filter((x) => x.n >= 2);
+  if (goodDays.length > 1) tips.push(`Le <b>${JOURS[goodDays[0].k].toLowerCase()}</b> est ton meilleur jour de publication (portée moyenne ${fmt(goodDays[0].reach)}), le ${JOURS[goodDays[goodDays.length - 1].k].toLowerCase()} le moins bon.`);
+  const goodHours = hours.filter((x) => x.n >= 2);
+  if (goodHours.length > 1) tips.push(`Les posts publiés vers <b>${goodHours[0].k} h</b> marchent le mieux.`);
+  const savers = [...posts].sort((a, b) => b.saved + b.shares - (a.saved + a.shares))[0];
+  if (savers && savers.saved + savers.shares > 0) tips.push(`Le contenu le plus <b>enregistré et partagé</b> : « ${esc((savers.caption || "sans légende").slice(0, 70))}… » (${savers.saved} enregistrements, ${savers.shares} partages). C'est le type de contenu qui fait venir de nouveaux clients : à décliner.`);
+  const recent = posts.slice(0, 10), older = posts.slice(10, 20);
+  if (older.length >= 5 && avg(older, "reach") > 0) {
+    const ev = avg(recent, "reach") / avg(older, "reach") - 1;
+    tips.push(`Tes 10 derniers posts ont une portée ${ev >= 0 ? "en <b>hausse</b>" : "en <b>baisse</b>"} de ${Math.abs(Math.round(ev * 100))} % par rapport aux 10 précédents.`);
+  }
+  const shortC = posts.filter((p) => p.len < 120), longC = posts.filter((p) => p.len >= 120);
+  if (shortC.length >= 3 && longC.length >= 3) {
+    const better = avg(shortC, "eng") > avg(longC, "eng") ? "courtes" : "longues";
+    tips.push(`Les légendes <b>${better}</b> génèrent plus d'interactions chez ton audience.`);
+  }
+  if (posts.length >= 2) {
+    const gaps = posts.slice(0, -1).map((p, i) => (p.date - posts[i + 1].date) / 86400000);
+    const g = gaps.reduce((s, x) => s + x, 0) / gaps.length;
+    tips.push(`Rythme actuel : un post tous les <b>${g.toFixed(1).replace(".", ",")} jours</b>.`);
+  }
+
+  return { posts, formats, days, hours, tags, top, avgReach, avgEng, tips };
+}
+
+// ---------- Affichage ----------
+function bars(items, labelFn, valFn, valFmt) {
+  const max = Math.max(...items.map(valFn), 1);
+  return items.map((x) => `<div class="bar"><div class="lab" title="${esc(labelFn(x))}">${esc(labelFn(x))}</div>
+    <div class="trk"><div class="fil" style="width:${(valFn(x) / max) * 100}%"></div></div><div class="num">${valFmt(valFn(x))}</div></div>`).join("");
+}
+function audienceBlock(arr, max = 6) {
+  if (!arr || arr.__erreur || !arr.length) return `<p class="muted">Non disponible${arr && arr.__erreur ? " (Instagram ne la fournit qu'à partir de 100 abonnés)" : ""}.</p>`;
+  const tot = arr.reduce((s, x) => s + x.value, 0);
+  const lab = (l) => ({ F: "Femmes", M: "Hommes", U: "Non précisé" }[l] || l);
+  return bars(arr.slice(0, max), (x) => lab(x.label), (x) => x.value / tot, pct);
+}
+function onlineBlock(online) {
+  if (!online || online.__erreur || !Object.keys(online).length) return "";
+  // Instagram renvoie les heures en heure du Pacifique : on convertit en heure de Paris (+9 h)
+  const rows = Object.entries(online).map(([h, v]) => ({ h: (Number(h) + 9) % 24, v })).sort((a, b) => a.h - b.h);
+  const best = [...rows].sort((a, b) => b.v - a.v).slice(0, 3).map((r) => r.h + " h").join(", ");
+  return `<div class="card"><h2>Quand tes abonnés sont en ligne (heure de Paris)</h2>
+    <p>Pics d'activité : <b>${best}</b></p>${bars(rows.filter((r) => r.h >= 7), (r) => r.h + " h", (r) => r.v, fmt)}</div>`;
+}
+
+let sortKey = "date", sortDir = -1, filt = "Tous";
+function postTable(A) {
+  const list = A.posts.filter((p) => filt === "Tous" || p.format === filt)
+    .sort((a, b) => (a[sortKey] > b[sortKey] ? 1 : -1) * sortDir);
+  const th = (k, l) => `<th data-k="${k}">${l}${sortKey === k ? (sortDir < 0 ? " ↓" : " ↑") : ""}</th>`;
+  return `<div class="tabs">${["Tous", ...new Set(A.posts.map((p) => p.format))].map((f) => `<button class="${f === filt ? "on" : ""}" data-f="${f}">${f}</button>`).join("")}</div>
+  <div class="scroll"><table><thead><tr>${th("caption", "Publication")}${th("date", "Date")}${th("reach", "Portée")}${th("views", "Vues")}${th("likes", "J'aime")}${th("comments", "Comm.")}${th("saved", "Enreg.")}${th("shares", "Partages")}${th("eng", "Engag.")}</tr></thead><tbody>
+  ${list.map((p) => `<tr><td><span class="tag">${p.format}</span><a href="${p.permalink}" target="_blank">${esc((p.caption || "(sans légende)").slice(0, 60))}</a></td>
+    <td>${p.date.toLocaleDateString("fr-FR", { day: "2-digit", month: "short" })}</td><td>${fmt(p.reach)}</td><td>${fmt(p.views)}</td><td>${fmt(p.likes)}</td><td>${fmt(p.comments)}</td><td>${fmt(p.saved)}</td><td>${fmt(p.shares)}</td><td>${pct(p.eng)}</td></tr>`).join("")}
+  </tbody></table></div>`;
+}
+
+function dashboard(d) {
+  const A = analyse(d), p = d.profile, t = d.totals || {};
+  const card = (m) => `<a class="post" href="${m.permalink}" target="_blank">${m.img ? `<img src="${m.img}" loading="lazy" alt="">` : `<img alt="">`}
+    <div class="m"><div class="t">${esc(m.caption || "(sans légende)")}</div><span class="tag">${m.format}</span> ${fmt(m.reach)} pers. · ${pct(m.eng)}</div></a>`;
+  $("#app").innerHTML = `
+  <div class="card profile">${p.profile_picture_url ? `<img src="${p.profile_picture_url}" alt="">` : ""}
+    <div><div class="n">@${esc(p.username)}</div><div class="b">${esc(p.biography || "")}</div>
+    <div class="muted" style="font-size:12px;margin-top:4px">Mis à jour ${new Date(d.fetchedAt).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</div></div></div>
+
+  <div class="grid g4">
+    <div class="card kpi"><div class="v">${fmt(p.followers_count)}</div><div class="l">Abonnés</div></div>
+    <div class="card kpi"><div class="v">${fmt(t.reach)}</div><div class="l">Comptes touchés (28 j)</div></div>
+    <div class="card kpi"><div class="v">${fmt(A.avgReach)}</div><div class="l">Portée moyenne par post</div></div>
+    <div class="card kpi"><div class="v">${pct(A.avgEng)}</div><div class="l">Taux d'engagement moyen</div></div>
+  </div>
+
+  <div class="card"><h2>Ce qu'il faut retenir</h2><ul class="tips">${A.tips.map((x) => `<li>${x}</li>`).join("") || "<li class='muted'>Pas encore assez de publications pour tirer des conclusions.</li>"}</ul></div>
+
+  <div class="grid g3">
+    <div class="card"><h2>Portée moyenne par format</h2>${bars(A.formats, (x) => `${x.k} (${x.n})`, (x) => x.reach, fmt)}</div>
+    <div class="card"><h2>Portée moyenne par jour</h2>${bars([...A.days].sort((a, b) => ((a.k + 6) % 7) - ((b.k + 6) % 7)), (x) => `${JOURS[x.k]} (${x.n})`, (x) => x.reach, fmt)}</div>
+    <div class="card"><h2>Hashtags les plus porteurs</h2>${A.tags.length ? bars(A.tags, (x) => `${x.k} (${x.n})`, (x) => x.reach, fmt) : "<p class='muted'>Pas assez de hashtags répétés.</p>"}</div>
+  </div>
+
+  <div class="grid g3">
+    <div class="card"><h2>Âge des abonnés</h2>${audienceBlock(d.audience.age)}</div>
+    <div class="card"><h2>Genre</h2>${audienceBlock(d.audience.gender)}</div>
+    <div class="card"><h2>Villes</h2>${audienceBlock(d.audience.city)}</div>
+  </div>
+  ${onlineBlock(d.audience.online)}
+
+  <div class="card"><h2>Top 6 des publications (portée)</h2><div class="posts">${A.top.slice(0, 6).map(card).join("")}</div></div>
+  <div class="card"><h2>Les 4 qui ont le moins marché</h2><div class="posts">${A.top.slice(-4).reverse().map(card).join("")}</div></div>
+  <div class="card"><h2>Toutes les publications (${A.posts.length} dernières)</h2><div id="table">${postTable(A)}</div></div>`;
+
+  $("#table").addEventListener("click", (e) => {
+    const k = e.target.dataset.k, f = e.target.dataset.f;
+    if (k) { sortDir = sortKey === k ? -sortDir : -1; sortKey = k; }
+    if (f) filt = f;
+    if (k || f) $("#table").innerHTML = postTable(A);
+  });
+}
+
+async function render(erreur) {
+  const app = $("#app"), act = $("#actions");
+  const errBox = erreur ? `<div class="err">${esc(erreur)}</div>` : "";
+  if (!token()) {
+    act.innerHTML = "";
+    app.innerHTML = `${errBox}<div class="card center">
+      <h2 style="font-size:20px;color:var(--txt);text-transform:none;letter-spacing:0">Analyse ton compte Instagram</h2>
+      <p class="muted">Connecte le compte professionnel @idevenements pour voir ton audience, tes meilleurs contenus et quand publier.</p>
+      <p><a class="btn" href="/api/login">Connecter Instagram</a></p>
+      <p><button class="btn ghost" id="demo">Voir une démo avec des données fictives</button></p></div>`;
+    $("#demo").onclick = () => { act.innerHTML = `<button class="btn ghost" onclick="render()">Quitter la démo</button>`; dashboard(demoData()); };
+    return;
+  }
+  act.innerHTML = `<button class="btn ghost" id="refresh">Actualiser</button> <button class="btn ghost" id="out">Déconnecter</button>`;
+  $("#out").onclick = logout;
+  $("#refresh").onclick = () => go(true);
+  async function go(force) {
+    if (!localStorage.getItem("ig_cache") || force) app.innerHTML = `<div class="card center muted">Récupération des statistiques Instagram…</div>`;
+    try { dashboard(await load(force)); if (errBox) app.insertAdjacentHTML("afterbegin", errBox); }
+    catch (e) { app.innerHTML = `<div class="err">${esc(e.message)}</div>`; if (!token()) render(e.message); }
+  }
+  go(false);
+}
+
+// ---------- Données fictives pour la démo ----------
+function demoData() {
+  const caps = ["Mariage au Château de la Buzine ✨ sono + éclairage #mariage #marseille #dj",
+    "Soirée d'entreprise sur le Vieux-Port 🎤 #evenementiel #marseille",
+    "Notre box photo en action 📸 #photobooth #mariage",
+    "Installation lumière pour un anniversaire 30 ans #anniversaire #eclairage",
+    "Backstage : montage du système son 🔊 #sonorisation #technique",
+    "Avant / après de la salle 😍 #decoration #mariage #marseille",
+    "Témoignage de Julie & Marc 💍 #mariage",
+    "Gala de fin d'année #evenementiel #gala", "Test du nouveau caisson de basse #sonorisation",
+    "Le photobooth pour les fêtes de fin d'année 🎄 #photobooth #noel"];
+  const now = Date.now();
+  const media = Array.from({ length: 30 }, (_, i) => {
+    const reel = i % 3 !== 1, carou = i % 5 === 1;
+    const reach = Math.round((reel ? 2200 : 700) * (0.5 + Math.random()) * (i < 10 ? 1.2 : 1));
+    return { id: "d" + i, caption: caps[i % caps.length], permalink: "#", media_type: carou ? "CAROUSEL_ALBUM" : reel ? "VIDEO" : "IMAGE",
+      media_product_type: reel && !carou ? "REELS" : "FEED", timestamp: new Date(now - i * 3.2 * 86400000 - (i % 4) * 3 * 3600000).toISOString(),
+      like_count: Math.round(reach * 0.06), comments_count: Math.round(reach * 0.006),
+      insights: { reach, views: reel ? reach * 2 : reach, saved: Math.round(reach * 0.012), shares: Math.round(reach * (reel ? 0.015 : 0.004)) } };
+  });
+  return { fetchedAt: now, totals: { reach: 18500, views: 52000 },
+    profile: { username: "idevenements (démo)", biography: "Sonorisation • Éclairage • Box photo\nMarseille & alentours", followers_count: 1840 },
+    media, audience: {
+      age: [{ label: "25-34", value: 720 }, { label: "35-44", value: 480 }, { label: "18-24", value: 310 }, { label: "45-54", value: 220 }, { label: "55-64", value: 80 }],
+      gender: [{ label: "F", value: 1080 }, { label: "M", value: 760 }],
+      city: [{ label: "Marseille", value: 690 }, { label: "Aix-en-Provence", value: 210 }, { label: "Aubagne", value: 120 }, { label: "Toulon", value: 90 }, { label: "Martigues", value: 70 }],
+      online: Object.fromEntries(Array.from({ length: 24 }, (_, h) => [h, Math.round(300 + 500 * Math.exp(-((((h + 9) % 24) - 20) ** 2) / 8) + 200 * Math.exp(-((((h + 9) % 24) - 12.5) ** 2) / 3))])) } };
+}
+
+render(readHash());
+</script>
+</body>
+</html>

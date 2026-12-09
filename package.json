@@ -1,0 +1,8 @@
+{
+  "name": "idevenements-social-ai",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Tableau de bord Instagram d'IDévénements (connexion officielle Instagram API with Instagram Login)",
+  "engines": { "node": ">=18" }
+}
