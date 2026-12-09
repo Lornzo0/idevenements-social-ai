@@ -1,7 +1,8 @@
 // Récupère tout ce dont le tableau de bord a besoin, en un seul appel :
 // profil, derniers posts/Reels avec leurs stats, stats du compte, audience.
-// Le jeton est envoyé par la page dans l'en-tête "x-ig-token".
+// La connexion Instagram est lue dans la mémoire serveur.
 import { GRAPH } from "./_config.js";
+import { getConnexion, saveConnexion, storeReady } from "./_store.js";
 
 async function ig(path, params, token) {
   const u = new URL(GRAPH + path);
@@ -72,18 +73,22 @@ async function onlineFollowers(token) {
 }
 
 export default async function handler(req, res) {
-  const token = req.headers["x-ig-token"];
-  if (!token) return res.status(401).json({ erreur: "Pas connecté à Instagram." });
+  if (!storeReady()) return res.status(503).json({ erreur: "La mémoire serveur (Upstash) n'est pas encore branchée dans Vercel.", pasConnecte: true });
+  const cx = await getConnexion();
+  if (!cx?.token) return res.status(401).json({ pasConnecte: true });
+  let token = cx.token;
 
   try {
-    // Rafraîchit le jeton s'il a plus de 7 jours (il reste valable 60 jours de plus)
-    let newToken = null;
-    if (req.query.rafraichir === "1") {
+    // Rafraîchit le jeton s'il a plus de 7 jours (il redevient valable 60 jours)
+    if (Date.now() - (cx.refreshed || 0) > 7 * 86400000) {
       const u = new URL("https://graph.instagram.com/refresh_access_token");
       u.searchParams.set("grant_type", "ig_refresh_token");
       u.searchParams.set("access_token", token);
       const r = await (await fetch(u)).json();
-      if (r.access_token) newToken = { token: r.access_token, expire: Date.now() + r.expires_in * 1000 };
+      if (r.access_token) {
+        token = r.access_token;
+        await saveConnexion({ ...cx, token, expire: Date.now() + r.expires_in * 1000, refreshed: Date.now() });
+      }
     }
 
     const profile = await ig("/me", {
@@ -111,8 +116,8 @@ export default async function handler(req, res) {
       safe(onlineFollowers(token)),
     ]);
 
-    res.status(200).json({ profile, media, audience: { age, gender, city, online }, totals, newToken, fetchedAt: Date.now() });
+    res.status(200).json({ profile, media, audience: { age, gender, city, online }, totals, connectedAt: cx.connectedAt, fetchedAt: Date.now() });
   } catch (e) {
-    res.status(e.code === 190 ? 401 : 500).json({ erreur: e.message, code: e.code });
+    res.status(e.code === 190 ? 401 : 500).json({ erreur: e.message, code: e.code, pasConnecte: e.code === 190 });
   }
 }

@@ -98,36 +98,41 @@ const JOURS = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "S
 const FORMAT = { REELS: "Reel", FEED: "Post", CAROUSEL_ALBUM: "Carrousel", IMAGE: "Photo", VIDEO: "Vidéo" };
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-// ---------- Jeton : stocké sur cet appareil ----------
+// ---------- Retour de la page Instagram ----------
 function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
-  if (h.get("token")) {
-    localStorage.setItem("ig_token", h.get("token"));
-    localStorage.setItem("ig_expire", h.get("expire"));
-    localStorage.setItem("ig_refreshed", Date.now());
-  }
-  const erreur = h.get("erreur");
+  const out = { erreur: h.get("erreur"), connecte: h.get("connecte") };
   if (location.hash) history.replaceState(null, "", location.pathname);
-  return erreur;
+  return out;
 }
-const token = () => localStorage.getItem("ig_token");
-function logout() { ["ig_token", "ig_expire", "ig_refreshed", "ig_cache"].forEach((k) => localStorage.removeItem(k)); render(); }
+const cache = {
+  get() { try { return JSON.parse(localStorage.getItem("ig_cache") || "null"); } catch (e) { return null; } },
+  set(v) { try { localStorage.setItem("ig_cache", JSON.stringify(v)); } catch (e) {} },
+  clear() { try { localStorage.removeItem("ig_cache"); } catch (e) {} },
+};
+async function logout() {
+  if (!confirmLogout()) return;
+  await fetch("/api/logout", { method: "POST" });
+  cache.clear();
+  render();
+}
+function confirmLogout() {
+  const b = $("#out");
+  if (b.dataset.sure) return true;
+  b.dataset.sure = "1"; b.textContent = "Confirmer ?";
+  setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = "Déconnecter"; } }, 4000);
+  return false;
+}
 
 // ---------- Chargement des données ----------
 async function load(force) {
-  const cached = JSON.parse(localStorage.getItem("ig_cache") || "null");
-  if (cached && !force && Date.now() - cached.fetchedAt < 30 * 60 * 1000) return cached;
-  const old = Date.now() - Number(localStorage.getItem("ig_refreshed") || 0) > 7 * 86400000;
-  const r = await fetch("/api/data" + (old ? "?rafraichir=1" : ""), { headers: { "x-ig-token": token() } });
+  const c = cache.get();
+  if (c && !force && Date.now() - c.fetchedAt < 30 * 60 * 1000) return c;
+  const r = await fetch("/api/data");
   const j = await r.json();
-  if (r.status === 401) { logout(); throw new Error("Connexion Instagram expirée, reconnecte-toi. (" + (j.erreur || "") + ")"); }
+  if (j.pasConnecte) { cache.clear(); const e = new Error(j.erreur || ""); e.pasConnecte = true; throw e; }
   if (j.erreur) throw new Error(j.erreur);
-  if (j.newToken) {
-    localStorage.setItem("ig_token", j.newToken.token);
-    localStorage.setItem("ig_expire", j.newToken.expire);
-    localStorage.setItem("ig_refreshed", Date.now());
-  }
-  try { localStorage.setItem("ig_cache", JSON.stringify(j)); } catch (e) {}
+  cache.set(j);
   return j;
 }
 
@@ -282,31 +287,39 @@ function dashboard(d) {
   });
 }
 
-async function render(erreur) {
+function connectScreen(msg) {
+  const app = $("#app");
+  $("#actions").innerHTML = "";
+  app.innerHTML = `${msg ? `<div class="err">${esc(msg)}</div>` : ""}
+    <div class="sec" style="margin-top:4px"><h2>Ton Instagram</h2><span class="pill">@idevenements</span></div>
+    <div class="card center">
+      <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#eab308" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom:10px"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".5" fill="#eab308"/></svg>
+      <div style="font-weight:700;font-size:17px;margin-bottom:6px">Compte pas encore connecté</div>
+      <p class="muted" style="margin:0 0 20px">La personne qui gère le compte Instagram se connecte <b style="color:#fff">une seule fois</b>. Ensuite, toute l'équipe voit les stats, sur n'importe quel appareil, sans mot de passe.</p>
+      <a class="btn" href="/api/login">Connecter Instagram</a>
+      <div style="height:10px"></div>
+      <button class="btn ghost" id="demo">Voir une démo</button>
+    </div>`;
+  $("#demo").onclick = () => { $("#actions").innerHTML = `<button id="quit">Quitter la démo</button>`; $("#quit").onclick = () => render(); dashboard(demoData()); };
+}
+
+async function render(info = {}) {
   const app = $("#app"), act = $("#actions");
-  const errBox = erreur ? `<div class="err">${esc(erreur)}</div>` : "";
-  if (!token()) {
-    act.innerHTML = "";
-    app.innerHTML = `${errBox}
-      <div class="sec" style="margin-top:4px"><h2>Ton Instagram</h2><span class="pill">@idevenements</span></div>
-      <div class="card center">
-        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#eab308" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom:10px"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".5" fill="#eab308"/></svg>
-        <div style="font-weight:700;font-size:17px;margin-bottom:6px">Analyse ton compte</div>
-        <p class="muted" style="margin:0 0 20px">Connecte le compte professionnel pour voir ton audience, tes meilleurs contenus et quand publier.</p>
-        <a class="btn" href="/api/login">Connecter Instagram</a>
-        <div style="height:10px"></div>
-        <button class="btn ghost" id="demo">Voir une démo</button>
-      </div>`;
-    $("#demo").onclick = () => { act.innerHTML = `<button onclick="render()">Quitter la démo</button>`; dashboard(demoData()); };
-    return;
-  }
-  act.innerHTML = `<button id="refresh">Actualiser</button><button id="out">Déconnecter</button>`;
-  $("#out").onclick = logout;
-  $("#refresh").onclick = () => go(true);
+  if (info.erreur) return connectScreen(info.erreur);
+  if (!cache.get()) app.innerHTML = `<div class="center muted"><div class="spin"></div>Récupération des statistiques Instagram…</div>`;
   async function go(force) {
-    if (!localStorage.getItem("ig_cache") || force) app.innerHTML = `<div class="center muted"><div class="spin"></div>Récupération des statistiques Instagram…</div>`;
-    try { dashboard(await load(force)); if (errBox) app.insertAdjacentHTML("afterbegin", errBox); }
-    catch (e) { app.innerHTML = `<div class="err">${esc(e.message)}</div>`; if (!token()) render(e.message); }
+    if (force) app.innerHTML = `<div class="center muted"><div class="spin"></div>Récupération des statistiques Instagram…</div>`;
+    try {
+      const d = await load(force);
+      dashboard(d);
+      if (info.connecte) { app.insertAdjacentHTML("afterbegin", `<div class="card" style="border-color:rgba(234,179,8,.4);color:var(--acc);font-weight:600">Compte @${esc(info.connecte)} connecté. Toute l'équipe peut maintenant voir les stats.</div>`); info.connecte = null; }
+      act.innerHTML = `<button id="refresh">Actualiser</button><button id="out">Déconnecter</button>`;
+      $("#refresh").onclick = () => go(true);
+      $("#out").onclick = logout;
+    } catch (e) {
+      if (e.pasConnecte) connectScreen(e.message);
+      else { app.innerHTML = `<div class="err">${esc(e.message)}</div>`; act.innerHTML = `<button id="refresh">Réessayer</button>`; $("#refresh").onclick = () => go(true); }
+    }
   }
   go(false);
 }
