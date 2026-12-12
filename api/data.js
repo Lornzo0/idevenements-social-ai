@@ -37,8 +37,8 @@ async function mediaInsights(m, token) {
   return {};
 }
 
-async function demographics(breakdown, token) {
-  const j = await ig("/me/insights", {
+async function demographics(me, breakdown, token) {
+  const j = await ig(me + "/insights", {
     metric: "follower_demographics",
     period: "lifetime",
     metric_type: "total_value",
@@ -50,10 +50,10 @@ async function demographics(breakdown, token) {
     .sort((a, b) => b.value - a.value);
 }
 
-async function accountTotals(token) {
+async function accountTotals(me, token) {
   const until = Math.floor(Date.now() / 1000);
   const since = until - 28 * 86400;
-  const j = await ig("/me/insights", {
+  const j = await ig(me + "/insights", {
     metric: "reach,views,accounts_engaged,total_interactions,profile_links_taps",
     period: "day",
     metric_type: "total_value",
@@ -65,8 +65,8 @@ async function accountTotals(token) {
   return out;
 }
 
-async function onlineFollowers(token) {
-  const j = await ig("/me/insights", { metric: "online_followers", period: "lifetime" }, token);
+async function onlineFollowers(me, token) {
+  const j = await ig(me + "/insights", { metric: "online_followers", period: "lifetime" }, token);
   const vals = j.data?.[0]?.values || [];
   const last = vals[vals.length - 1]?.value || {};
   return last; // { "0": n, "1": n, ... "23": n } heure par heure (heure du Pacifique)
@@ -75,27 +75,16 @@ async function onlineFollowers(token) {
 export default async function handler(req, res) {
   if (!storeReady()) return res.status(503).json({ erreur: "La mémoire serveur (Upstash) n'est pas encore branchée dans Vercel.", pasConnecte: true });
   const cx = await getConnexion();
-  if (!cx?.token) return res.status(401).json({ pasConnecte: true });
-  let token = cx.token;
+  if (!cx?.token || !cx?.igId) return res.status(401).json({ pasConnecte: true });
+  const token = cx.token;
+  const me = "/" + cx.igId;
 
   try {
-    // Rafraîchit le jeton s'il a plus de 7 jours (il redevient valable 60 jours)
-    if (Date.now() - (cx.refreshed || 0) > 7 * 86400000) {
-      const u = new URL("https://graph.instagram.com/refresh_access_token");
-      u.searchParams.set("grant_type", "ig_refresh_token");
-      u.searchParams.set("access_token", token);
-      const r = await (await fetch(u)).json();
-      if (r.access_token) {
-        token = r.access_token;
-        await saveConnexion({ ...cx, token, expire: Date.now() + r.expires_in * 1000, refreshed: Date.now() });
-      }
-    }
-
-    const profile = await ig("/me", {
-      fields: "user_id,username,name,biography,profile_picture_url,followers_count,follows_count,media_count",
+    const profile = await ig(me, {
+      fields: "id,username,name,biography,profile_picture_url,followers_count,follows_count,media_count",
     }, token);
 
-    const list = await ig("/me/media", {
+    const list = await ig(me + "/media", {
       fields: "id,caption,media_type,media_product_type,timestamp,permalink,thumbnail_url,media_url,like_count,comments_count",
       limit: 40,
     }, token);
@@ -109,11 +98,11 @@ export default async function handler(req, res) {
     }
 
     const [age, gender, city, totals, online] = await Promise.all([
-      safe(demographics("age", token)),
-      safe(demographics("gender", token)),
-      safe(demographics("city", token)),
-      safe(accountTotals(token)),
-      safe(onlineFollowers(token)),
+      safe(demographics(me, "age", token)),
+      safe(demographics(me, "gender", token)),
+      safe(demographics(me, "city", token)),
+      safe(accountTotals(me, token)),
+      safe(onlineFollowers(me, token)),
     ]);
 
     res.status(200).json({ profile, media, audience: { age, gender, city, online }, totals, connectedAt: cx.connectedAt, fetchedAt: Date.now() });

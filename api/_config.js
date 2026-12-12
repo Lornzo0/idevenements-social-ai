@@ -1,14 +1,15 @@
 // Réglages communs aux fonctions serveur.
-// Les deux valeurs viennent de Meta for Developers :
-// Cas d'utilisation Instagram > Configuration de l'API avec connexion Instagram
-// > 3. Configurer la connexion professionnelle Instagram.
-export const IG_APP_ID = process.env.IG_APP_ID;
-export const IG_APP_SECRET = process.env.IG_APP_SECRET;
+// Méthode « Unified login » (Facebook Login for Business + configuration),
+// la seule que Meta propose aux nouvelles apps depuis fin 2026.
+// Valeurs à mettre dans Vercel :
+//   META_APP_ID      : Paramètres de l'app > Général > ID de l'app
+//   META_APP_SECRET  : Paramètres de l'app > Général > Clé secrète
+//   META_CONFIG_ID   : Facebook Login for Business > Configurations > ID de la configuration
+export const META_APP_ID = process.env.META_APP_ID;
+export const META_APP_SECRET = process.env.META_APP_SECRET;
+export const META_CONFIG_ID = process.env.META_CONFIG_ID;
 
-export const GRAPH = "https://graph.instagram.com/v24.0";
-
-// Autorisations demandées : profil + médias, et statistiques (insights).
-export const SCOPES = "instagram_business_basic,instagram_business_manage_insights";
+export const GRAPH = "https://graph.facebook.com/v24.0";
 
 // L'adresse de retour est construite à partir du site lui-même,
 // sauf si REDIRECT_URI est fixée à la main dans Vercel.
@@ -19,8 +20,5 @@ export function redirectUri(req) {
 }
 
 export function missingConfig() {
-  const missing = [];
-  if (!IG_APP_ID) missing.push("IG_APP_ID");
-  if (!IG_APP_SECRET) missing.push("IG_APP_SECRET");
-  return missing;
+  return ["META_APP_ID", "META_APP_SECRET", "META_CONFIG_ID"].filter((k) => !process.env[k]);
 }

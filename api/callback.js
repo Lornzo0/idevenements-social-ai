@@ -1,9 +1,18 @@
-// Étape 2 : Instagram revient ici avec un code. On l'échange contre un jeton
-// longue durée (60 jours) et on l'enregistre côté serveur, pour tout le monde.
-import { IG_APP_ID, IG_APP_SECRET, redirectUri } from "./_config.js";
+// Étape 2 : Meta revient ici avec un code. On l'échange contre un jeton
+// « utilisateur système » qui n'expire jamais, on retrouve le compte Instagram
+// partagé et on enregistre le tout côté serveur, pour toute l'équipe.
+import { META_APP_ID, META_APP_SECRET, GRAPH, redirectUri } from "./_config.js";
 import { saveConnexion, storeReady } from "./_store.js";
 
 const back = (res, params) => res.redirect(302, "/#" + new URLSearchParams(params).toString());
+
+async function get(path, params) {
+  const u = new URL(`${GRAPH}/${path}`);
+  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+  const j = await (await fetch(u)).json();
+  if (j.error) throw new Error(j.error.message);
+  return j;
+}
 
 export default async function handler(req, res) {
   const { code, error_description, error_reason } = req.query;
@@ -11,37 +20,22 @@ export default async function handler(req, res) {
   if (!storeReady()) return back(res, { erreur: "La mémoire serveur (Upstash) n'est pas encore branchée dans Vercel." });
 
   try {
-    // Code -> jeton courte durée (1 h)
-    const form = new URLSearchParams({
-      client_id: IG_APP_ID,
-      client_secret: IG_APP_SECRET,
-      grant_type: "authorization_code",
+    const tok = await get("oauth/access_token", {
+      client_id: META_APP_ID,
+      client_secret: META_APP_SECRET,
       redirect_uri: redirectUri(req),
-      code: String(code).replace(/#_$/, ""),
+      code: String(code),
     });
-    const r1 = await fetch("https://api.instagram.com/oauth/access_token", { method: "POST", body: form });
-    const short = await r1.json();
-    if (!short.access_token) throw new Error(short.error_message || short.error?.message || "Échange du code refusé par Instagram.");
+    const token = tok.access_token;
 
-    // Jeton courte durée -> jeton longue durée (60 jours)
-    const u = new URL("https://graph.instagram.com/access_token");
-    u.searchParams.set("grant_type", "ig_exchange_token");
-    u.searchParams.set("client_secret", IG_APP_SECRET);
-    u.searchParams.set("access_token", short.access_token);
-    const long = await (await fetch(u)).json();
-    if (!long.access_token) throw new Error(long.error?.message || "Impossible d'obtenir le jeton longue durée.");
+    const accounts = await get("me/assigned_instagram_accounts", { access_token: token });
+    const igId = accounts.data?.[0]?.id;
+    if (!igId) throw new Error("Aucun compte Instagram partagé. Pendant la connexion, coche bien le compte @idevenements.");
 
-    // On note quel compte s'est connecté
-    const me = await (await fetch(`https://graph.instagram.com/me?fields=username&access_token=${encodeURIComponent(long.access_token)}`)).json();
+    const ig = await get(igId, { fields: "username", access_token: token });
 
-    await saveConnexion({
-      token: long.access_token,
-      expire: Date.now() + (long.expires_in || 5184000) * 1000,
-      refreshed: Date.now(),
-      username: me.username || null,
-      connectedAt: Date.now(),
-    });
-    back(res, { connecte: me.username || "1" });
+    await saveConnexion({ token, igId, username: ig.username || null, connectedAt: Date.now() });
+    back(res, { connecte: ig.username || "1" });
   } catch (e) {
     back(res, { erreur: e.message });
   }
